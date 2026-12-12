@@ -1,6 +1,6 @@
 /* Garde l'app disponible sans internet. Les mises à jour arrivent au lancement suivant. */
-const CACHE = 'carnet-v1';
-const FILES = ['./', './index.html', './manifest.webmanifest', './fonts/LobsterTwo-BoldItalic.ttf',
+const CACHE = 'carnet-v3';
+const FILES = ['./', './index.html', './manifest.webmanifest',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {
