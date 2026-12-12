@@ -568,7 +568,7 @@ addEventListener('resize',()=>{if(st.side!==null&&narrow()&&st.side)st.side=fals
 /* ---------- démarrage ---------- */
 const standalone=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
 if(!standalone)$('#install').classList.remove('hide');
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{});
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 renderPal();renderChrome();syncUndo();layout();
 document.fonts.ready.then(()=>commit());
