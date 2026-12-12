@@ -124,6 +124,9 @@ body.rv #rec{display:block}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{background:var(--accSoft);border-radius:999px;padding:0 6px 0 14px;min-height:40px;font-size:16px;font-weight:600;gap:4px}
 .chip i{margin-left:8px;font-style:normal;font-weight:500;color:var(--sub)}
+.chip.slot{background:var(--gBg);border:1px solid var(--line);font-weight:600;color:var(--ink)}
+.chip.slot[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.chip.slot[aria-pressed=true] i{color:rgba(255,255,255,.85)}
 .chip .x{min-width:32px;min-height:32px;padding:0;border-radius:50%;color:var(--sub)}
 .empty{color:var(--sub);font-size:16px;margin:0}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
@@ -207,7 +210,7 @@ body:not(.lst) #driveBtn{display:none}
   <div id="more" class="menu glass hide" style="top:calc(env(safe-area-inset-top) + 72px);right:12px">
     <button data-a="copy" id="copyBtn">Reprendre la page de la semaine d'avant</button>
     <button data-a="today">Aller à la semaine en cours</button>
-    <button data-a="recs">Ajouter des recettes à la liste…</button>
+    <button data-a="recs">Ajouter une recette au menu…</button>
     <button data-a="drive">Envoyer la liste au Leclerc Drive…</button>
     <hr>
     <button data-a="clear" class="danger">Effacer la page…</button>
@@ -295,7 +298,20 @@ function paintMenu(c){
   for(let i=1;i<5;i++)ln(c,xs[i],hy,xs[i],he);
   for(let i=1;i<7;i++)ln(c,L,hb+i*rh,R,hb+i*rh);
   ln(c,L,hy,R,hy);ln(c,L,hb,R,hb,1.6);ln(c,L,he,R,he,1.6);ln(c,L,yc,R,yc);ln(c,592,yc,592,B);
+  paintMenuRecs(c,xs,hb,rh);
   c.restore();frame(c);
+}
+const MENU_GEO={xs:[L,214,364,574,730,R],hb:196,he:1064};
+function wrapTxt(c,t,w){const out=[];let line='';for(const word of t.split(/\s+/)){const tst=line?line+' '+word:word;if(c.measureText(tst).width<=w||!line)line=tst;else{out.push(line);line=word}}if(line)out.push(line);return out}
+function paintMenuRecs(c,xs,hb,rh){const cells={};
+  for(const w of weekRecs.recs){if(!w.slot)continue;const r=recById(w.id);if(!r)continue;(cells[w.slot.d*4+w.slot.m]=cells[w.slot.d*4+w.slot.m]||[]).push(r.titre)}
+  c.textAlign='left';c.textBaseline='alphabetic';
+  for(const[key,titles]of Object.entries(cells)){const d=Math.floor(key/4),m=key%4,x=xs[m+1],w=xs[m+2]-x,y=hb+d*rh;
+    let lines=[];c.font=`600 16px ${SANS}`;for(const t of titles)lines=lines.concat(wrapTxt(c,t,w-22));
+    if(lines.length>3){c.font=`600 13.5px ${SANS}`;lines=[];for(const t of titles)lines=lines.concat(wrapTxt(c,t,w-20))}
+    const lh=c.font.startsWith('600 16')?20:17,max=Math.floor((rh-14)/lh);
+    c.fillStyle='rgba(122,139,118,.13)';c.fillRect(x+1,y+1,w-2,Math.min(lines.length,max)*lh+14);
+    c.fillStyle=ART_INK;lines.slice(0,max).forEach((ln,i)=>c.fillText(fit(c,ln,w-20),x+11,y+lh*i+lh+3))}
 }
 const ROWS=[
  {w:1.35,s:[['Maison',.38],['Entretien / nettoyage',.62]]},
@@ -524,7 +540,9 @@ function setZoom(z,an,m){zoom=Math.min(4,Math.max(1,z));size(base*zoom);hi.style
   const zb=$('#zoomBtn');zb.textContent=Math.round(zoom*100)+' %';zb.classList.toggle('hide',zoom<1.02)}
 function settle(){clearTimeout(setT);setT=setTimeout(()=>{commitHi();$('#selMenu').classList.toggle('hide',!sel)},60)}
 book.addEventListener('touchstart',e=>{if(!e.target.closest('button'))e.preventDefault()},{passive:false});
+let tap=null;
 book.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch')return;touches.set(e.pointerId,[e.clientX,e.clientY]);
+  tap=touches.size===1&&!st.finger&&cur.kind==='menu'&&e.target.closest('.page')?{id:e.pointerId,x:e.clientX,y:e.clientY,t:Date.now()}:null;
   if(touches.size===2){cancelDraw();const[a,b]=[...touches.values()];pinch={d:dist(a,b),z:zoom,an:anchorAt(mid(a,b))};pan=null}
   else if(touches.size===1&&(!st.finger||!e.target.closest('.page')))pan=[e.clientX,e.clientY];
 },true);
@@ -532,8 +550,15 @@ addEventListener('pointermove',e=>{if(!touches.has(e.pointerId))return;touches.s
   if(pinch&&touches.size>=2){const[a,b]=[...touches.values()];setZoom(pinch.z*dist(a,b)/pinch.d,pinch.an,mid(a,b))}
   else if(pan){book.scrollBy(pan[0]-e.clientX,pan[1]-e.clientY);pan=[e.clientX,e.clientY]}});
 const tEnd=e=>{if(!touches.delete(e.pointerId))return;
+  if(tap&&tap.id===e.pointerId&&e.type==='pointerup'&&!touches.size&&Date.now()-tap.t<400&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<10)menuTap(e.clientX,e.clientY);
+  if(touches.size)tap=null;
   if(pinch&&touches.size<2){pinch=null;settle();const r=[...touches.values()][0];pan=r&&!st.finger?r.slice():null}
   if(!touches.size)pan=null};
+function menuTap(cx,cy){if(view!=='page'||cur.kind!=='menu')return;const r=sec.getBoundingClientRect(),x=(cx-r.left)/css,y=(cy-r.top)/css,G=MENU_GEO;
+  if(y<G.hb||y>=G.he||x<G.xs[1]||x>=G.xs[5])return;const d=Math.floor((y-G.hb)/((G.he-G.hb)/7)),m=G.xs.findIndex((v,i)=>i>0&&x>=v&&x<G.xs[i+1])-1;
+  if(d<0||d>6||m<0||m>3)return;const here=weekRecs.recs.filter(w=>w.slot&&w.slot.d===d&&w.slot.m===m&&recById(w.id));
+  if(here.length===1){showRec(here[0].id,{d,m});editK=here[0].k;renderDetail.d=null;renderRec();return}
+  showRec(null,{d,m})}
 addEventListener('pointerup',tEnd);addEventListener('pointercancel',tEnd);
 book.addEventListener('scroll',()=>{if(!pinch)settle()},{passive:true});
 book.addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();const m=[e.clientX,e.clientY];setZoom(zoom*Math.exp(-e.deltaY*.01),anchorAt(m),m);settle()},{passive:false});
@@ -635,7 +660,8 @@ function cleanRec(o){if(!o||typeof o!=='object')return null;const t=str(o.titre,
 function cleanWeek(v){const W=cleanWeek0(v);
   W.extra=(v&&Array.isArray(v.extra)?v.extra:[]).map(x=>x&&str(x.n,80)?{n:str(x.n,80),r:RAYONS.includes(x.r)?x.r:'Maison'}:null).filter(Boolean).slice(0,200);
   W.done=(v&&Array.isArray(v.done)?v.done:[]).map(x=>str(x,90)).filter(Boolean).slice(0,400);return W}
-function cleanWeek0(v){return{v:1,recs:(v&&Array.isArray(v.recs)?v.recs:[]).map(x=>x&&str(x.id,80)?{id:str(x.id,80),pers:Math.min(40,Math.max(1,Math.round(num(x.pers)||4))),skip:(Array.isArray(x.skip)?x.skip:[]).filter(n=>Number.isInteger(n)&&n>=0&&n<60)}:null).filter(Boolean)}}
+function cleanWeek0(v){const okSlot=o=>o&&Number.isInteger(o.d)&&o.d>=0&&o.d<7&&Number.isInteger(o.m)&&o.m>=0&&o.m<4?{d:o.d,m:o.m}:null;
+  return{v:1,recs:(v&&Array.isArray(v.recs)?v.recs:[]).map((x,i)=>x&&str(x.id,80)?{k:str(x.k,40)||str(x.id,80)+'-'+i,id:str(x.id,80),pers:Math.min(40,Math.max(1,Math.round(num(x.pers)||4))),skip:(Array.isArray(x.skip)?x.skip:[]).filter(n=>Number.isInteger(n)&&n>=0&&n<60),slot:okSlot(x.slot)}:null).filter(Boolean)}}
 async function loadRecs(){try{const r=await DB.get(RKEY);recettes=r&&Array.isArray(r.list)?r.list.map(cleanRec).filter(Boolean):[]}catch(e){recettes=[]}}
 async function saveRecs(){await DB.put(RKEY,{v:1,list:recettes})}
 async function mergeRecs(list){for(const r of list){const i=recettes.findIndex(x=>x.id===r.id);if(i>=0)recettes[i]=r;else recettes.push(r)}
@@ -672,50 +698,72 @@ function setWeekRecs(v){weekRecs=cleanWeek(v);computeArts()}
 async function saveWeek(){const k=cur.week+'_articles';computeArts();
   try{if(weekRecs.recs.length||weekRecs.extra.length){await DB.put(k,weekRecs);keys.add(k)}else{await DB.del(k);keys.delete(k)}}catch(e){toast('Enregistrement impossible')}
   renderWeeks()}
-function showRec(id){view='rec';document.body.classList.add('rv');recSel=id||null;flush();setSel(null);closeMenus();renderChrome();renderRec();$('#rec').scrollTop=0}
+function showRec(id,slot){view='rec';document.body.classList.add('rv');recSel=id||null;renderDetail.d=null;editK=null;recSlot=slot||null;recFromMenu=!!slot;flush();setSel(null);closeMenus();renderChrome();renderRec();$('#rec').scrollTop=0}
 const timeTxt=r=>[`${r.pers} pers.`].concat(r.temps.map(t=>`${t[0]} ${t[1]}`)).join(' · ');
 const CHECK='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const IMPORT_INFO='Envoie tes recettes en photo à Claude : il te renvoie un fichier de recettes. Enregistre-le dans Fichiers sur l’iPad, puis touche « Importer des recettes ».';
+const DAYS=['Samedi','Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi'],DAYS3=['Sam.','Dim.','Lun.','Mar.','Mer.','Jeu.','Ven.'],MEALS=['Petit-déjeuner','Déjeuner','Goûter','Dîner'];
+const slotTxt=(sl,long)=>sl?(long?`${MEALS[sl.m].toLowerCase()} du ${DAYS[sl.d].toLowerCase()} ${fmt(addD(parse(cur.week),sl.d))}`:`${DAYS3[sl.d]} ${MEALS[sl.m].toLowerCase()}`):'';
+const newK=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const XSVG='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+let recSlot=null,recFromMenu=false,editK=null;
+function sortedRecs(){return weekRecs.recs.filter(w=>recById(w.id)).slice().sort((a,b)=>(a.slot?a.slot.d*4+a.slot.m:99)-(b.slot?b.slot.d*4+b.slot.m:99))}
 function renderRec(){const el=$('#recIn'),s=parse(cur.week),wk=`${fmt(s)} au ${fmt(addD(s,6))}`;
   if(recSel&&recById(recSel))return renderDetail(el,recById(recSel),wk);recSel=null;
   const q=recQ.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
   const list=recettes.filter(r=>!q||(r.titre+' '+r.ingredients.map(i=>i.n).join(' ')).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').includes(q));
-  const inWeek=weekRecs.recs.filter(w=>recById(w.id));
-  el.innerHTML=`<div class="rbar"><input type="search" id="recQ" placeholder="Rechercher une recette ou un ingrédient" value="${esc(recQ)}" enterkeyhint="search">
+  const inWeek=sortedRecs();
+  el.innerHTML=`${recSlot?`<div class="wkbox glass" style="background:var(--accSoft);display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b style="flex:1;font-size:17px">Choisis une recette pour le ${esc(slotTxt(recSlot,true))}</b><button class="rbtn" id="slotCancel">Annuler</button></div>`:''}
+    <div class="rbar"><input type="search" id="recQ" placeholder="Rechercher une recette ou un ingrédient" value="${esc(recQ)}" enterkeyhint="search">
     <button class="rbtn" id="recImp">Importer des recettes</button></div>
-    <div class="wkbox glass"><h3>Dans la liste de courses de la semaine du ${wk}</h3>${inWeek.length?`<div class="chips">${inWeek.map(w=>`<span class="chip"><button data-open="${esc(w.id)}" style="min-height:40px;padding:0;font-weight:600">${esc(recById(w.id).titre)}</button><i>${w.pers} pers.</i><button class="x" data-rm="${esc(w.id)}" aria-label="Retirer ${esc(recById(w.id).titre)} de la liste"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span>`).join('')}</div>`:'<p class="empty">Aucune recette pour cette semaine. Choisis une recette ci-dessous pour ajouter ses ingrédients à la liste.</p>'}</div>
-    ${recettes.length?(list.length?`<div class="cards">${list.map(r=>`<button class="card glass" data-open="${esc(r.id)}">${weekRecs.recs.some(w=>w.id===r.id)?`<span class="in" aria-label="Dans la liste">${CHECK}</span>`:''}<b>${esc(r.titre)}</b><small>${esc(timeTxt(r))}</small></button>`).join('')}</div>`:'<p class="empty">Aucune recette ne correspond.</p>')
+    ${recSlot?'':`<div class="wkbox glass"><h3>Au menu de la semaine du ${wk}</h3>${inWeek.length?`<div class="chips">${inWeek.map(w=>`<span class="chip"><button data-openk="${esc(w.k)}" style="min-height:40px;padding:0;font-weight:600">${esc(recById(w.id).titre)}</button><i>${esc(w.slot?slotTxt(w.slot):'sans jour')} · ${w.pers} pers.</i><button class="x" data-rm="${esc(w.k)}" aria-label="Retirer ${esc(recById(w.id).titre)}">${XSVG}</button></span>`).join('')}</div>`:'<p class="empty">Aucune recette pour cette semaine. Choisis une recette ci-dessous, ou touche une case du menu avec le doigt.</p>'}</div>`}
+    ${recettes.length?(list.length?`<div class="cards">${list.map(r=>`<button class="card glass" data-open="${esc(r.id)}">${weekRecs.recs.some(w=>w.id===r.id)?`<span class="in" aria-label="Déjà au menu">${CHECK}</span>`:''}<b>${esc(r.titre)}</b><small>${esc(timeTxt(r))}</small></button>`).join('')}</div>`:'<p class="empty">Aucune recette ne correspond.</p>')
       :`<div class="wkbox glass"><h3>Aucune recette pour l’instant</h3><p class="empty">${esc(IMPORT_INFO)}</p></div>`}`;
   const qi=$('#recQ');if(qi)qi.oninput=()=>{recQ=qi.value;const pos=qi.selectionStart;renderRec();const n=$('#recQ');n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}};
 }
-function renderDetail(el,r,wk){const w=weekRecs.recs.find(x=>x.id===r.id);
-  const draft=recSel===r.id&&renderDetail.d&&renderDetail.d.id===r.id?renderDetail.d:(renderDetail.d={id:r.id,pers:w?w.pers:(st.pers||r.pers),skip:w?w.skip.slice():r.ingredients.map((i,ix)=>i.pl?ix:-1).filter(x=>x>=0)});
-  const k=draft.pers/r.pers;
-  el.innerHTML=`<button class="back" id="recBack"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>Recettes</button>
+function defMeal(r){const c=(r.cat||'').toLowerCase();return/go[uû]ter/.test(c)?2:/petit/.test(c)?0:3}
+function renderDetail(el,r,wk){const w=editK&&weekRecs.recs.find(x=>x.k===editK&&x.id===r.id);
+  if(!(renderDetail.d&&renderDetail.d.id===r.id))renderDetail.d=w?{id:r.id,k:w.k,pers:w.pers,skip:w.skip.slice(),slot:w.slot?{...w.slot}:null}
+    :{id:r.id,k:null,pers:st.pers||r.pers,skip:r.ingredients.map((i,ix)=>i.pl?ix:-1).filter(x=>x>=0),slot:recSlot?{...recSlot}:null};
+  const d=renderDetail.d,k=d.pers/r.pers,others=weekRecs.recs.filter(x=>x.id===r.id&&x.k!==d.k&&x.slot);
+  const s0=parse(cur.week);
+  el.innerHTML=`<button class="back" id="recBack"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>${recFromMenu?'Menu de la semaine':'Recettes'}</button>
   <article class="det glass"><h2>${esc(r.titre)}</h2><p class="meta">${esc(r.temps.map(t=>`${t[0]} ${t[1]}`).join(' · ')||' ')}</p>
-  <div class="pers"><button id="pm" aria-label="Une personne de moins">−</button><span>Pour ${draft.pers} personne${draft.pers>1?'s':''}</span><button id="pp" aria-label="Une personne de plus">+</button></div>
-  <h4>Ingrédients</h4><div class="ing">${r.ingredients.map((i,ix)=>{const on=!draft.skip.includes(ix);return`<label class="${on?'':'off'}"><input type="checkbox" data-ix="${ix}" ${on?'checked':''}><span>${esc(ingText(i,k))}${i.note?` <i style="color:var(--sub);font-style:normal">(${esc(i.note)})</i>`:''}</span><em>${esc(i.r)}</em></label>`}).join('')}</div>
-  <p class="empty" style="font-size:14px;margin-top:6px">Décoche ce que tu as déjà : ce ne sera pas ajouté à la liste.</p>
-  <div class="acts">${w?`<button class="rbtn pri" id="recAdd">Mettre à jour la liste du ${esc(wk)}</button><button class="rbtn dan" id="recRm">Retirer de la liste</button>`:`<button class="rbtn pri" id="recAdd">Ajouter à la liste du ${esc(wk)}</button>`}</div>
+  <div class="pers"><button id="pm" aria-label="Une personne de moins">−</button><span>Pour ${d.pers} personne${d.pers>1?'s':''}</span><button id="pp" aria-label="Une personne de plus">+</button></div>
+  <h4>Quand ? <span style="text-transform:none;letter-spacing:0;font-weight:500">· semaine du ${esc(wk)}</span></h4>
+  <div class="chips" role="group" aria-label="Jour">${DAYS.map((n,i)=>`<button class="chip slot" data-day="${i}" aria-pressed="${!!d.slot&&d.slot.d===i}" style="padding:0 14px;flex-direction:column;gap:0;line-height:1.1"><span>${DAYS3[i]}</span><i style="margin:0;font-size:12px">${fmt(addD(s0,i))}</i></button>`).join('')}</div>
+  <div class="chips" role="group" aria-label="Repas" style="margin-top:8px">${MEALS.map((n,i)=>`<button class="chip slot" data-meal="${i}" aria-pressed="${!!d.slot&&d.slot.m===i}" style="padding:0 16px">${n}</button>`).join('')}<button class="chip slot" data-noslot="1" aria-pressed="${!d.slot}" style="padding:0 16px">Pas de jour précis</button></div>
+  ${others.length?`<p class="empty" style="font-size:14px;margin-top:8px">Déjà prévue : ${esc(others.map(o=>slotTxt(o.slot)).join(', '))}</p>`:''}
+  <h4>Ingrédients</h4><div class="ing">${r.ingredients.map((i,ix)=>{const on=!d.skip.includes(ix);return`<label class="${on?'':'off'}"><input type="checkbox" data-ix="${ix}" ${on?'checked':''}><span>${esc(ingText(i,k))}${i.note?` <i style="color:var(--sub);font-style:normal">(${esc(i.note)})</i>`:''}</span><em>${esc(i.r)}</em></label>`}).join('')}</div>
+  <p class="empty" style="font-size:14px;margin-top:6px">Décoche ce que tu as déjà : ce ne sera pas ajouté à la liste de courses.</p>
+  <div class="acts">${d.k?`<button class="rbtn pri" id="recAdd">Enregistrer les modifications</button><button class="rbtn dan" id="recRm">Retirer du menu et de la liste</button>`
+    :`<button class="rbtn pri" id="recAdd">${d.slot?`Ajouter au ${esc(slotTxt(d.slot,true))}`:'Ajouter à la liste de courses'}</button>`}</div>
   ${r.etapes.length?`<h4>Préparation</h4><ol class="steps">${r.etapes.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:''}
   ${r.astuce?`<div class="tip"><b>Astuce : </b>${esc(r.astuce)}</div>`:''}
   <div class="acts" style="margin-top:34px"><button class="rbtn dan" id="recDel" style="border:0;background:none;padding-left:0">Supprimer cette recette…</button></div></article>`;
 }
 renderDetail.d=null;
+function leaveRec(msg){const back=recFromMenu;recSel=null;renderDetail.d=null;editK=null;recSlot=null;recFromMenu=false;if(back)showPage('menu',cur.week);else{renderRec();$('#rec').scrollTop=0}if(msg)toast(msg)}
 $('#rec').addEventListener('click',async e=>{if(view==='drive')return driveClick(e);const b=e.target.closest('button');const cb=e.target.closest('input[type=checkbox]');
   if(cb&&recSel){const d=renderDetail.d,ix=+cb.dataset.ix;d.skip=cb.checked?d.skip.filter(x=>x!==ix):d.skip.concat(ix);cb.closest('label').classList.toggle('off',!cb.checked);return}
   if(!b)return;
-  if(b.dataset.open){recSel=b.dataset.open;renderDetail.d=null;renderRec();$('#rec').scrollTop=0;return}
-  if(b.dataset.rm){weekRecs.recs=weekRecs.recs.filter(w=>w.id!==b.dataset.rm);await saveWeek();renderRec();toast('Recette retirée de la liste');return}
+  if(b.dataset.open){recSel=b.dataset.open;renderDetail.d=null;editK=null;renderRec();$('#rec').scrollTop=0;return}
+  if(b.dataset.openk){const w=weekRecs.recs.find(x=>x.k===b.dataset.openk);if(!w)return;recSel=w.id;editK=w.k;renderDetail.d=null;renderRec();$('#rec').scrollTop=0;return}
+  if(b.dataset.rm){weekRecs.recs=weekRecs.recs.filter(w=>w.k!==b.dataset.rm);await saveWeek();renderRec();toast('Recette retirée du menu et de la liste');return}
   if(b.id==='recImp')return $('#importFile').click();
-  if(b.id==='recBack'){recSel=null;renderRec();return}
+  if(b.id==='slotCancel')return leaveRec();
+  if(b.id==='recBack'){if(recFromMenu)return leaveRec();recSel=null;renderDetail.d=null;editK=null;renderRec();return}
   const r=recSel&&recById(recSel),d=renderDetail.d;if(!r)return;
+  if(b.dataset.day!=null){d.slot={d:+b.dataset.day,m:d.slot?d.slot.m:defMeal(r)};renderRec();return}
+  if(b.dataset.meal!=null){d.slot={d:d.slot?d.slot.d:0,m:+b.dataset.meal};renderRec();return}
+  if(b.dataset.noslot){d.slot=null;renderRec();return}
   if(b.id==='pm'||b.id==='pp'){d.pers=Math.min(40,Math.max(1,d.pers+(b.id==='pp'?1:-1)));st.pers=d.pers;savePrefs();renderRec();return}
-  if(b.id==='recAdd'){const had=weekRecs.recs.some(w=>w.id===r.id);weekRecs.recs=weekRecs.recs.filter(w=>w.id!==r.id).concat({id:r.id,pers:d.pers,skip:d.skip.slice()});
-    await saveWeek();recSel=null;renderRec();toast(had?'Liste mise à jour':`${r.titre} : ingrédients ajoutés à la liste`);return}
-  if(b.id==='recRm'){weekRecs.recs=weekRecs.recs.filter(w=>w.id!==r.id);await saveWeek();recSel=null;renderRec();toast('Recette retirée de la liste');return}
-  if(b.id==='recDel'){if(!await ask('Supprimer cette recette ?',`« ${r.titre} » sera supprimée de cet iPad. Les listes des autres semaines qui l’utilisent la perdront aussi.`,'Supprimer',true))return;
-    recettes=recettes.filter(x=>x.id!==r.id);try{await saveRecs()}catch(e){}weekRecs.recs=weekRecs.recs.filter(w=>w.id!==r.id);await saveWeek();recSel=null;renderRec();toast('Recette supprimée')}
+  if(b.id==='recAdd'){const entry={k:d.k||newK(),id:r.id,pers:d.pers,skip:d.skip.slice(),slot:d.slot?{...d.slot}:null};
+    const i=weekRecs.recs.findIndex(w=>w.k===entry.k);if(i>=0)weekRecs.recs[i]=entry;else weekRecs.recs.push(entry);
+    await saveWeek();return leaveRec(d.k?'Modifications enregistrées':entry.slot?`${r.titre} : ${slotTxt(entry.slot,true)}, ingrédients ajoutés à la liste`:`${r.titre} : ingrédients ajoutés à la liste`)}
+  if(b.id==='recRm'){weekRecs.recs=weekRecs.recs.filter(w=>w.k!==d.k);await saveWeek();return leaveRec('Recette retirée du menu et de la liste')}
+  if(b.id==='recDel'){if(!await ask('Supprimer cette recette ?',`« ${r.titre} » sera supprimée de cet iPad, ainsi que des menus et listes qui l’utilisent.`,'Supprimer',true))return;
+    recettes=recettes.filter(x=>x.id!==r.id);try{await saveRecs()}catch(e){}weekRecs.recs=weekRecs.recs.filter(w=>w.id!==r.id);await saveWeek();leaveRec('Recette supprimée')}
 });
 
 /* ---------- Leclerc Drive ---------- */
