@@ -157,6 +157,9 @@ body:not(.lst) #driveBtn{display:none}
 .drow.done span{color:var(--sub);text-decoration:line-through}
 .drow .go{border:1px solid var(--line);background:var(--gBg);font-size:15px;font-weight:600;color:var(--acc);min-height:40px;white-space:nowrap}
 .drow .x{min-width:36px;padding:0;color:var(--sub)}
+#dBulk{-webkit-user-select:text;user-select:text;width:100%;min-height:150px;border-radius:16px;border:1px solid var(--line);background:var(--gBg);padding:12px 14px;font:inherit;font-size:19px;line-height:1.5;color:var(--ink);outline:none;resize:vertical}
+#dBulk:focus{border-color:var(--acc)}
+.drow select{max-width:150px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--gBg);font:inherit;font-size:13px;color:var(--sub);padding:0 6px}
 .rayon{font-size:13px;font-weight:600;color:var(--sub);text-transform:uppercase;letter-spacing:.06em;margin:18px 8px 2px}
 .addrow{display:flex;gap:8px;flex-wrap:wrap}
 .addrow input{-webkit-user-select:text;user-select:text;flex:2 1 220px;height:48px;border-radius:14px;border:1px solid var(--line);background:var(--gBg);padding:0 14px;font-size:18px;outline:none}
@@ -792,7 +795,7 @@ const DRIVE_DEF='https://fd5-courses.leclercdrive.fr/magasin-028711-028711-Limog
 const DRX=/^(https:\/\/[a-z0-9-]+\.leclercdrive\.fr\/magasin-[^/?#]+\/)/i;
 const driveBase=()=>DRX.test(st.drive||'')?st.drive.match(DRX)[1]:DRIVE_DEF;
 const storeName=()=>{const m=driveBase().match(/magasin-\d+-\d+-([^/]+)\//);return m?decodeURIComponent(m[1]).replace(/---/g,' – ').replace(/-/g,' '):'mon magasin'};
-const qOf=a=>(a.s||a.n).replace(/œ/g,'oe').replace(/Œ/g,'Oe').replace(/%/g,'').replace(/\s+à\s+(?=\d)/,' ').replace(/\s+/g,' ').trim();
+const qOf=a=>(a.s||a.n).replace(/(^|\s)(x\s?\d+|\d+\s?x)(?=\s|$)/gi,' ').replace(/œ/g,'oe').replace(/Œ/g,'Oe').replace(/%/g,'').replace(/\s+à\s+(?=\d)/,' ').replace(/\s+/g,' ').trim();
 const driveURL=a=>driveBase()+'recherche.aspx?TexteRecherche='+encodeURIComponent(qOf(a));
 let habituels=[];
 async function loadHab(){try{const r=await DB.get('habituels');habituels=r&&Array.isArray(r.list)?r.list.map(x=>x&&str(x.n,80)?{n:str(x.n,80),r:RAYONS.includes(x.r)?x.r:'Maison'}:null).filter(Boolean):[]}catch(e){habituels=[]}}
@@ -800,36 +803,51 @@ const saveHab=()=>DB.put('habituels',{v:1,list:habituels}).catch(()=>{});
 let habEdit=false;
 function showDrive(){view='drive';document.body.classList.add('rv');flush();setSel(null);closeMenus();renderChrome();renderDrive();$('#rec').scrollTop=0}
 function guessRayon(n){const t=n.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
-  const R=[['Entretien / nettoyage',/lessive|liquide vaisselle|vaisselle|eponge|javel|nettoy|desinfect|sac poubelle|poubelle|essuie|sopalin|adoucissant|pastille|wc|lingette|serpill/],
+  const R=[['Conserverie',/sauce tomate|coulis|concentre de tomate|tomates? pelees|conserve|haricots? rouges?|pois chiches?/],['Entretien / nettoyage',/lessive|liquide vaisselle|vaisselle|eponge|javel|nettoy|desinfect|sac poubelle|poubelle|essuie|sopalin|adoucissant|pastille|wc|lingette|serpill/],
     ['Hygiène / beauté',/papier toilette|gel douche|shampo|dentifrice|brosse a dent|deodorant|savon|coton|rasoir|mouchoir|creme (main|visage|corps)|maquill|serviette hyg|tampon|protege/],
     ['Parapharmacie',/pansement|doliprane|paracetamol|vitamine|serum phy|thermom/],['Boulangerie',/pain|baguette|brioche|croissant/],
     ['Fruits',/pomme(?! de terre)|poire|banane|orange|citron|fraise|raisin|kiwi|clementine|mangue|ananas|peche|abricot|melon|fruit/],
     ['Légumes',/salade|tomate|carotte|courgette|oignon|ail|poireau|pomme de terre|patate|concombre|poivron|champignon|haricot vert|brocoli|chou|epinard|aubergine|legume|echalote|persil|thym/],
-    ['Viandes / charcuterie',/poulet|boeuf|steak|porc|jambon|lardon|saucisse|viande|dinde|veau|agneau|charcut|chorizo|saucisson/],['Poissons',/poisson|saumon|cabillaud|thon frais|crevette|moule|colin/],
-    ['Fromages',/fromage|emmental|comte|gruyere|mozzarella|camembert|parmesan|chevre|raclette|roquefort/],['Yaourts',/yaourt|yogourt|petit suisse|fromage blanc|skyr|compote/],
+    ['Traiteur / compote / salade',/gnocchi|taboul|quiche|pizza|traiteur|compote|salade (composee|pique|de pates|de riz)|tortellini|ravioli|pate fraiche|pates fraiches|surimi|houmous|tzatziki/],
+    ['Viandes / charcuterie',/poulet|boeuf|steak|porc|jambon|lardon|saucisse|viande|dinde|veau|agneau|charcut|chorizo|saucisson|knack|chipo|merguez|cordon bleu|nugget|roti|escalope|cote|filet mignon|hache/],['Poissons',/poisson|saumon|cabillaud|thon frais|crevette|moule|colin/],
+    ['Fromages',/fromage|emmental|comte|gruyere|mozzarella|camembert|parmesan|chevre|raclette|roquefort/],['Yaourts',/yaourt|yogourt|petit suisse|fromage blanc|skyr|danette|creme dessert/],
     ['Crèmerie',/lait|beurre|creme|oeuf|œuf/],['Boissons',/eau|jus|soda|coca|biere|vin|sirop|limonade/],['Apéritif',/chips|biscuit apero|cacahuete|olive|apero/],
     ['Surgelés',/surgel|glace|frite/],['Petit-déjeuner',/cafe|the |thé|cereale|confiture|chocolat en poudre|nutella|miel|biscotte/],
     ['Biscuits / chocolat / confiserie',/biscuit|gateau|chocolat|bonbon|madeleine/],['Pâtisserie',/farine|sucre|levure|vanille|maizena/],
     ['Condiments',/sel|poivre|moutarde|huile|vinaigre|ketchup|mayonnaise|epice|bouillon/],['Conserverie',/conserve|thon|mais|petits pois|sauce tomate|pates|riz|semoule|lentille/]];
   for(const[r,rx]of R)if(rx.test(t))return r;return'Maison'}
-function renderDrive(){const el=$('#recIn'),s=parse(cur.week),wk=`${fmt(s)} au ${fmt(addD(s,6))}`;
+function renderDrive(){const keep=$('#dBulk')?$('#dBulk').value:'';const el=$('#recIn'),s=parse(cur.week),wk=`${fmt(s)} au ${fmt(addD(s,6))}`;
   const by={};for(const a of arts)(by[a.r]=by[a.r]||[]).push(a);
   const todo=arts.filter(a=>!a.done).length;
   el.innerHTML=`<div class="wkbox glass"><h3>Leclerc Drive · ${esc(storeName())}</h3>
     <p class="empty" style="margin-bottom:12px">Touche « Chercher » : le Drive s’ouvre sur ce produit, ajoute-le au panier puis reviens ici. L’article est coché et barré sur la liste.</p>
+    <h3 style="margin-top:4px">Écrire ma liste</h3>
+    <textarea id="dBulk" placeholder="Écris ta liste au Pencil ici, par exemple : steak haché - knacki - chipo x6 - gnocchi - carottes - lait&#10;(ou colle un texte copié)" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+    <div class="acts" style="margin-top:10px;margin-bottom:18px"><button class="rbtn pri" id="dBulkAdd">Ajouter ces articles</button><button class="rbtn" id="dBulkClr">Vider</button></div>
+    <h3>Ou un seul article</h3>
     <div class="addrow"><input id="dIn" placeholder="Ajouter un article (écris au Pencil)" enterkeyhint="done" autocomplete="off"><select id="dRay">${RAYONS.map(r=>`<option>${esc(r)}</option>`).join('')}</select><button class="rbtn pri" id="dAdd">Ajouter</button></div>
     ${habituels.length?`<h3 style="margin-top:16px;display:flex;align-items:center;justify-content:space-between">Mes produits habituels <button class="rbtn" id="dHabE" style="min-height:34px;font-size:14px">${habEdit?'Terminé':'Modifier'}</button></h3><div class="chips">${habituels.map((h,i)=>{const on=weekRecs.extra.some(x=>x.n.toLowerCase()===h.n.toLowerCase());return habEdit?`<span class="chip">${esc(h.n)}<button class="x" data-hdel="${i}" aria-label="Oublier ${esc(h.n)}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span>`:`<button class="chip" data-hab="${i}" style="padding:0 14px;${on?'opacity:.45':''}" ${on?'disabled':''}>+ ${esc(h.n)}</button>`}).join('')}</div>`:''}
   </div>
   <div class="wkbox glass"><h3>Liste de la semaine du ${wk} · ${arts.length?`${todo} à mettre au panier sur ${arts.length}`:'vide'}</h3>
-  ${arts.length?RAYONS.filter(r=>by[r]).map(r=>`<div class="rayon">${esc(r)}</div>${by[r].map(a=>`<div class="drow${a.done?' done':''}"><input type="checkbox" data-done="${esc(artKey(a))}" ${a.done?'checked':''} aria-label="Déjà dans le panier"><span>${esc(artLabel(a))}</span>${a.man?`<button class="x" data-xdel="${esc(a.n)}" aria-label="Retirer ${esc(a.n)}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`:''}<button class="go" data-go="${esc(artKey(a))}">Chercher ›</button></div>`).join('')}`).join('')
+  ${arts.length?RAYONS.filter(r=>by[r]).map(r=>`<div class="rayon">${esc(r)}</div>${by[r].map(a=>`<div class="drow${a.done?' done':''}"><input type="checkbox" data-done="${esc(artKey(a))}" ${a.done?'checked':''} aria-label="Déjà dans le panier"><span>${esc(artLabel(a))}</span>${a.man?`<select data-ray="${esc(a.n)}" aria-label="Rayon de ${esc(a.n)}">${RAYONS.map(r=>`<option${r===a.r?' selected':''}>${esc(r)}</option>`).join('')}</select>`:''}${a.man?`<button class="x" data-xdel="${esc(a.n)}" aria-label="Retirer ${esc(a.n)}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`:''}<button class="go" data-go="${esc(artKey(a))}">Chercher ›</button></div>`).join('')}`).join('')
     :'<p class="empty">Ajoute des recettes depuis l’onglet Recettes, ou des articles ci-dessus.</p>'}
   ${arts.length&&weekRecs.done.length?`<div class="acts"><button class="rbtn" id="dReset">Tout décocher</button></div>`:''}
   <p class="empty" style="font-size:14px;margin-top:14px">Ce qui est écrit à la main sur la page n’est pas repris ici.</p></div>
   <div class="acts" style="justify-content:center"><button class="rbtn" id="dStore" style="border:0;background:none;color:var(--sub);font-weight:500">Changer de magasin…</button></div>`;
-  const inp=$('#dIn'),sel=$('#dRay');sel.value='Maison';
+  const inp=$('#dIn'),sel=$('#dRay');sel.value='Maison';if(keep&&!renderDrive.clear)$('#dBulk').value=keep;renderDrive.clear=false;
   inp.oninput=()=>{if(!sel.dataset.touched)sel.value=guessRayon(inp.value)};sel.onchange=()=>sel.dataset.touched=1;
   inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addExtra()}};
 }
+const ABBR=[[/^chipos?\b/i,'chipolatas'],[/^champis?\b/i,'champignons'],[/^pdt\b/i,'pommes de terre'],[/^pq\b/i,'papier toilette'],[/^pq$/i,'papier toilette'],[/^yaourts?\b/i,'yaourts'],[/^knackis?\b/i,'knacki']];
+function parseList(t){
+  return String(t||'').split(/\n|,|;|•|·|\s[-–—]\s|\s[-–—](?=\S)|(?<=\S)[-–—]\s|\s[-–—]$|^[-–—]\s/).map(x=>x.replace(/^[\s\-–—•·*.]+|[\s\-–—•·*.]+$/g,'').replace(/\s+/g,' ').trim())
+    .filter(x=>x.length>=2&&/[a-zàâçéèêëîïôûùüÿœ]/i.test(x))
+    .map(x=>{for(const[rx,full]of ABBR)if(rx.test(x)){x=x.replace(rx,full);break}return x.charAt(0).toUpperCase()+x.slice(1)})}
+async function addMany(list){let n=0;
+  for(const x of list){const nm=str(x,80);if(!nm||weekRecs.extra.some(y=>y.n.toLowerCase()===nm.toLowerCase()))continue;
+    const h=habituels.find(y=>y.n.toLowerCase()===nm.toLowerCase()),r=h?h.r:guessRayon(nm);weekRecs.extra.push({n:nm,r});n++;
+    if(!h)habituels.push({n:nm,r})}
+  habituels.sort((a,b)=>a.n.localeCompare(b.n,'fr'));saveHab();await saveWeek();return n}
 async function addExtra(n,r){const inp=$('#dIn');n=str(n!=null?n:inp&&inp.value,80);if(!n)return;r=r||($('#dRay')&&$('#dRay').value)||guessRayon(n);
   if(!weekRecs.extra.some(x=>x.n.toLowerCase()===n.toLowerCase()))weekRecs.extra.push({n,r});
   if(!habituels.some(h=>h.n.toLowerCase()===n.toLowerCase())){habituels.push({n,r});habituels.sort((a,b)=>a.n.localeCompare(b.n,'fr'));saveHab()}
@@ -840,6 +858,9 @@ async function driveClick(e){const b=e.target.closest('button'),cb=e.target.clos
   if(!b)return;
   if(b.dataset.go){const a=arts.find(x=>artKey(x)===b.dataset.go);if(!a)return;window.open(driveURL(a),'_blank','noopener');await setDone(artKey(a),true);renderDrive();return}
   if(b.id==='dAdd')return addExtra();
+  if(b.id==='dBulkClr'){const t=$('#dBulk');t.value='';t.focus();return}
+  if(b.id==='dBulkAdd'){const t=$('#dBulk'),list=parseList(t.value);if(!list.length)return toast('Écris d\u2019abord ta liste dans la zone');
+    const n=await addMany(list);renderDrive.clear=true;renderDrive();toast(n?`${n} article${n>1?'s':''} ajouté${n>1?'s':''} à la liste`:'Ces articles sont déjà dans la liste');return}
   if(b.dataset.hab!=null){const h=habituels[+b.dataset.hab];if(h)addExtra(h.n,h.r);return}
   if(b.dataset.hdel!=null){habituels.splice(+b.dataset.hdel,1);saveHab();renderDrive();return}
   if(b.id==='dHabE'){habEdit=!habEdit;renderDrive();return}
@@ -849,6 +870,8 @@ async function driveClick(e){const b=e.target.closest('button'),cb=e.target.clos
     if(!DRX.test(v.trim()))return toast('Adresse non reconnue : elle doit venir de leclercdrive.fr');st.drive=v.trim().match(DRX)[1];savePrefs();renderDrive();toast('Magasin enregistré : '+storeName())}
 }
 $('#driveBtn').onclick=()=>showDrive();
+$('#rec').addEventListener('change',async e=>{const sl=e.target.closest('select[data-ray]');if(!sl||view!=='drive')return;const n=sl.dataset.ray.toLowerCase();
+  const x=weekRecs.extra.find(y=>y.n.toLowerCase()===n);if(!x)return;x.r=sl.value;const h=habituels.find(y=>y.n.toLowerCase()===n);if(h){h.r=sl.value;saveHab()}await saveWeek();renderDrive()});
 
 /* ---------- dialogues et messages ---------- */
 function ask(title,text,yes,danger){return new Promise(res=>{const d=$('#dlg');$('#dlgT').textContent=title;$('#dlgP').textContent=text;
