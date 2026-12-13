@@ -1,5 +1,5 @@
 /* Garde l'app disponible sans internet. La page est prise en ligne à chaque lancement quand c'est possible. */
-const CACHE = 'carnet-v9';
+const CACHE = 'carnet-v10';
 const FILES = ['./', './index.html', './manifest.webmanifest',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
 

@@ -157,8 +157,11 @@ body:not(.lst) #driveBtn{display:none}
 .drow.done span{color:var(--sub);text-decoration:line-through}
 .drow .go{border:1px solid var(--line);background:var(--gBg);font-size:15px;font-weight:600;color:var(--acc);min-height:40px;white-space:nowrap}
 .drow .x{min-width:36px;padding:0;color:var(--sub)}
-#dBulk{-webkit-user-select:text;user-select:text;width:100%;min-height:150px;border-radius:16px;border:1px solid var(--line);background:var(--gBg);padding:12px 14px;font:inherit;font-size:19px;line-height:1.5;color:var(--ink);outline:none;resize:vertical}
-#dBulk:focus{border-color:var(--acc)}
+textarea.note{position:absolute;z-index:2;margin:0;padding:0 4px;border:0;border-radius:6px;background:transparent;resize:none;overflow:auto;outline:none;
+  font-family:-apple-system,"SF Pro Text",system-ui,sans-serif;font-weight:500;color:#2f4f7f;-webkit-user-select:text;user-select:text;display:none}
+textarea.note:focus{background:rgba(122,139,118,.07);box-shadow:inset 0 0 0 1.5px rgba(111,128,105,.45)}
+body.lst textarea.note{display:block}
+body.lst #pal,body.lst #palMini{display:none!important}
 .drow select{max-width:150px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--gBg);font:inherit;font-size:13px;color:var(--sub);padding:0 6px}
 .rayon{font-size:13px;font-weight:600;color:var(--sub);text-transform:uppercase;letter-spacing:.06em;margin:18px 8px 2px}
 .addrow{display:flex;gap:8px;flex-wrap:wrap}
@@ -352,17 +355,34 @@ function paintListe(c){
 const ART_INK='#4B5A47';
 function fit(c,t,w){if(c.measureText(t).width<=w)return t;while(t.length>1&&c.measureText(t+'…').width>w)t=t.slice(0,-1);return t+'…'}
 function paintArts(c,geo){
-  const by={};for(const a of arts){(by[a.r]=by[a.r]||[]).push(a)}
+  const by={};for(const a of arts){if(!a.man)(by[a.r]=by[a.r]||[]).push(a)}
   for(const[r,list]of Object.entries(by)){const g=geo[r];if(!g)continue;
     const lh=23,rows=Math.max(1,Math.floor((g.h-8)/lh)),cols=g.w>=330?2:1,cap=rows*cols,cw=g.w/cols;
     c.font=`500 16px ${SANS}`;c.textAlign='left';c.textBaseline='alphabetic';
     list.forEach((a,i)=>{if(i>=cap)return;const more=i===cap-1&&list.length>cap;
-      const cx=g.x+Math.floor(i/rows)*cw,cy=g.y+lh*(i%rows)+21;
+      const cx=g.x+(i%cols)*cw,cy=g.y+lh*Math.floor(i/cols)+21;
       c.fillStyle='#97A293';c.beginPath();c.arc(cx+22,cy-5,2.6,0,7);c.fill();
       const t=more?`+ ${list.length-cap+1} autres articles`:artLabel(a),mw=cw-44;c.font=`500 16px ${SANS}`;if(c.measureText(t).width>mw)c.font=`500 13.5px ${SANS}`;
       const ft=fit(c,t,mw);c.fillStyle=a.done&&!more?'#9AA396':ART_INK;c.fillText(ft,cx+32,cy);
       if(a.done&&!more){c.fillRect(cx+30,cy-6,c.measureText(ft).width+4,1.6)}})}
 }
+/* zones d'écriture de la liste : une par rayon, sous les ingrédients des recettes */
+function listGeo(){const top=104,hh=38,tw=ROWS.reduce((a,r)=>a+r.w,0),unit=(B-top-ROWS.length*hh)/tw,geo={};let y=top;
+  for(const r of ROWS){const bh=r.w*unit;let x=L;for(const[n,f]of r.s){const w=(R-L)*f;geo[n]={x,y:y+hh,w,h:bh};x+=w}y+=hh+bh}return geo}
+const NOTES={};
+function buildNotes(){for(const r of RAYONS){const t=document.createElement('textarea');t.className='note';t.dataset.r=r;t.setAttribute('aria-label','Rayon '+r);
+  t.autocomplete='off';t.spellcheck=false;t.setAttribute('autocapitalize','sentences');sec.append(t);NOTES[r]=t;
+  t.addEventListener('input',()=>{const v=t.value.slice(0,2000);if(v.trim())weekRecs.notes[r]=v;else delete weekRecs.notes[r];noteSave()});
+  t.addEventListener('blur',()=>{rememberHab(r);saveWeek()})}}
+let noteT=0;function noteSave(){clearTimeout(noteT);noteT=setTimeout(()=>saveWeek(),500)}
+function rememberHab(r){let ch=false;for(const n0 of parseList(weekRecs.notes[r])){const n=n0.replace(/(^|\s)(x\s?\d+|\d+\s?x)(?=\s|$)/gi,' ').replace(/\s+/g,' ').trim();if(n.length<2)continue;if(!habituels.some(h=>h.n.toLowerCase()===n.toLowerCase())){habituels.push({n,r});ch=true}}
+  if(ch){habituels.sort((a,b)=>a.n.localeCompare(b.n,'fr'));saveHab()}}
+function renderNotes(){if(!NOTES.Maison)return;for(const r of RAYONS){const t=NOTES[r],v=weekRecs.notes[r]||'';if(document.activeElement!==t&&t.value!==v)t.value=v}layoutNotes()}
+function layoutNotes(){if(!NOTES.Maison)return;const g=listGeo(),cnt={};for(const a of arts)if(!a.man)cnt[a.r]=(cnt[a.r]||0)+1;
+  for(const r of RAYONS){const t=NOTES[r],G=g[r];if(!G)continue;const n=cnt[r]||0,lh=23;let off=0;
+    if(n){const rows=Math.max(1,Math.floor((G.h-8)/lh)),cols=G.w>=330?2:1;off=Math.min(rows,Math.ceil(n/cols))*lh+8}
+    const h=Math.max(26,G.h-off-4);
+    Object.assign(t.style,{left:(G.x+6)*css+'px',top:(G.y+off+3)*css+'px',width:(G.w-12)*css+'px',height:h*css+'px',fontSize:19*css+'px',lineHeight:26*css+'px'})}}
 const PAINT={menu:paintMenu,liste:paintListe};
 
 /* ---------- traits ---------- */
@@ -421,7 +441,7 @@ function paint(c,withSel){
 }
 function setBase(w){const h=w*PH/PW,s=Math.min(dpr(),Math.sqrt(2.5e6/(w*h))),bw=Math.round(w*s);
   if(bw!==lo.width){lo.width=bw;lo.height=Math.round(bw*PH/PW)}}
-function size(w){const h=w*PH/PW;css=w/PW;for(const el of[sec,lo]){el.style.width=w+'px';el.style.height=h+'px'}}
+function size(w){const h=w*PH/PW;css=w/PW;for(const el of[sec,lo]){el.style.width=w+'px';el.style.height=h+'px'}layoutNotes()}
 function commitLo(){const k=lo.width/PW;lctx.setTransform(k,0,0,k,0,0);paint(lctx,false)}
 function region(){const s=sec.getBoundingClientRect(),b=book.getBoundingClientRect(),m=60;
   const x0=Math.max(s.left,b.left-m),y0=Math.max(s.top,b.top-m),x1=Math.min(s.right,b.right+m),y1=Math.min(s.bottom,b.bottom+m);
@@ -503,7 +523,7 @@ let mode=null,pid=null,lastE=null,moveFrom=null;
 function cancelDraw(){if(mode==='draw'){live=null;show()}else if(mode==='erase'&&(dirty||wDirty)){strokes=before;if(wDirty){weekRecs=cleanWeek(wBefore);computeArts();wDirty=false}commitHi()}else if(mode==='lasso'){lassoPts=null;show()}
   else if(mode==='move'&&sel){sel.dx=sel.dy=0;commitHi()}mode=null;pid=null}
 sec.addEventListener('pointerdown',e=>{
-  if(mode||pinch||e.target.closest('#selMenu'))return;
+  if(mode||pinch||e.target.closest('#selMenu')||e.target.closest('textarea.note')||cur.kind==='liste')return;
   if(e.pointerType==='touch'&&(!st.finger||touches.size>1))return;
   if(e.button>0)return;
   pid=e.pointerId;try{sec.setPointerCapture(pid)}catch(_){}closeMenus();
@@ -551,10 +571,12 @@ function setZoom(z,an,m){zoom=Math.min(4,Math.max(1,z));size(base*zoom);hi.style
   if(an){const r=sec.getBoundingClientRect();book.scrollLeft+=r.left+an.u*css-m[0];book.scrollTop+=r.top+an.v*css-m[1]}
   const zb=$('#zoomBtn');zb.textContent=Math.round(zoom*100)+' %';zb.classList.toggle('hide',zoom<1.02)}
 function settle(){clearTimeout(setT);setT=setTimeout(()=>{commitHi();$('#selMenu').classList.toggle('hide',!sel)},60)}
-book.addEventListener('touchstart',e=>{if(!e.target.closest('button'))e.preventDefault()},{passive:false});
+book.addEventListener('touchstart',e=>{const ta=e.target.closest('textarea.note');
+  if(ta&&([...e.changedTouches].some(t=>t.touchType==='stylus')||document.activeElement===ta))return;
+  if(!e.target.closest('button'))e.preventDefault()},{passive:false});
 let tap=null;
 book.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch')return;touches.set(e.pointerId,[e.clientX,e.clientY]);
-  tap=touches.size===1&&!st.finger&&cur.kind==='menu'&&e.target.closest('.page')?{id:e.pointerId,x:e.clientX,y:e.clientY,t:Date.now()}:null;
+  tap=touches.size===1&&(cur.kind==='liste'?!!e.target.closest('textarea.note'):!st.finger&&cur.kind==='menu'&&e.target.closest('.page'))?{id:e.pointerId,x:e.clientX,y:e.clientY,t:Date.now(),ta:e.target.closest('textarea.note')}:null;
   if(touches.size===2){cancelDraw();const[a,b]=[...touches.values()];pinch={d:dist(a,b),z:zoom,an:anchorAt(mid(a,b))};pan=null}
   else if(touches.size===1&&(!st.finger||!e.target.closest('.page')))pan=[e.clientX,e.clientY];
 },true);
@@ -562,7 +584,7 @@ addEventListener('pointermove',e=>{if(!touches.has(e.pointerId))return;touches.s
   if(pinch&&touches.size>=2){const[a,b]=[...touches.values()];setZoom(pinch.z*dist(a,b)/pinch.d,pinch.an,mid(a,b))}
   else if(pan){book.scrollBy(pan[0]-e.clientX,pan[1]-e.clientY);pan=[e.clientX,e.clientY]}});
 const tEnd=e=>{if(!touches.delete(e.pointerId))return;
-  if(tap&&tap.id===e.pointerId&&e.type==='pointerup'&&!touches.size&&Date.now()-tap.t<400&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<10)menuTap(e.clientX,e.clientY);
+  if(tap&&tap.id===e.pointerId&&e.type==='pointerup'&&!touches.size&&Date.now()-tap.t<400&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<10){if(tap.ta)tap.ta.focus();else menuTap(e.clientX,e.clientY)}
   if(touches.size)tap=null;
   if(pinch&&touches.size<2){pinch=null;settle();const r=[...touches.values()][0];pan=r&&!st.finger?r.slice():null}
   if(!touches.size)pan=null};
@@ -653,21 +675,21 @@ $('#more').onclick=async e=>{const b=e.target.closest('button');if(!b||b.disable
   if(b.dataset.a==='today')return openPage(cur.kind,thisWeek());
   if(b.dataset.a==='recs')return showRec();
   if(b.dataset.a==='drive')return showDrive();
-  if(b.dataset.a==='clear'){const W=weekRecs,isMenu=cur.kind==='menu',has=isMenu?W.recs.length:(W.extra.length||W.done.length);
+  if(b.dataset.a==='clear'){const W=weekRecs,isMenu=cur.kind==='menu',has=isMenu?W.recs.length:(Object.keys(W.notes).length||W.done.length);
     if(!strokes.length&&!has)return;
     const msg=isMenu?(W.recs.length?'Les recettes prévues seront aussi retirées de la liste de courses. Tu pourras annuler avec la flèche retour.':'Tu pourras annuler avec la flèche retour.')
-      :(W.recs.length?'Les articles ajoutés à la main seront aussi retirés. Les ingrédients des recettes prévues au menu restent : pour les enlever, efface la recette du menu. Tu pourras annuler avec la flèche retour.':'Tu pourras annuler avec la flèche retour.');
+      :(W.recs.length?'Tout ce qui est écrit dans la liste sera effacé. Les ingrédients des recettes prévues au menu restent : pour les enlever, efface la recette du menu. Tu pourras annuler avec la flèche retour.':'Tout ce qui est écrit dans la liste sera effacé. Tu pourras annuler avec la flèche retour.');
     if(!await ask(isMenu?'Effacer tout le menu ?':'Effacer toute la liste ?',msg,'Effacer',true))return;
     setSel(null);const w0=has?snapW():undefined;
-    if(has){if(isMenu)weekRecs.recs=[];else{weekRecs.extra=[];weekRecs.done=[]}saveWeek()}
+    if(has){if(isMenu)weekRecs.recs=[];else{weekRecs.notes={};weekRecs.done=[]}saveWeek()}
     setStrokes([],true,w0);return}
   if(b.dataset.a==='copy'){const prev=[...keys].filter(k=>(k.endsWith('_'+cur.kind)||k.endsWith('_articles'))&&k.slice(0,10)<cur.week).sort().pop();if(!prev)return;
     const r=await DB.get(prev);const got=(r&&Array.isArray(r.s)?r.s:[]).map(dec).filter(Boolean);
     let pw=null;try{pw=cleanWeek(await DB.get(prev.slice(0,10)+'_articles'))}catch(e){}
-    const addR=cur.kind==='menu'&&pw?pw.recs.filter(x=>recById(x.id)):[],addX=cur.kind==='liste'&&pw?pw.extra.filter(x=>!weekRecs.extra.some(y=>y.n.toLowerCase()===x.n.toLowerCase())):[];
+    const addR=cur.kind==='menu'&&pw?pw.recs.filter(x=>recById(x.id)):[],addX=cur.kind==='liste'&&pw?Object.entries(pw.notes).filter(([r,t])=>t.trim()):[];
     if(!got.length&&!addR.length&&!addX.length)return;
     const w0=addR.length||addX.length?snapW():undefined;
-    if(addR.length)weekRecs.recs=weekRecs.recs.concat(addR.map(x=>({...x,k:newK()})));if(addX.length)weekRecs.extra=weekRecs.extra.concat(addX);
+    if(addR.length)weekRecs.recs=weekRecs.recs.concat(addR.map(x=>({...x,k:newK()})));for(const[r,t]of addX){const cur0=weekRecs.notes[r];weekRecs.notes[r]=cur0&&cur0.trim()?cur0.replace(/\s+$/,'')+' - '+t.trim():t.trim()}
     if(w0)saveWeek();setStrokes(strokes.concat(got),true,w0);toast('Page du '+dm(parse(prev.slice(0,10)))+' reprise'+(addR.length?` avec ${addR.length} recette(s)`:''))}};
 
 /* ---------- recettes ---------- */
@@ -682,7 +704,11 @@ function cleanRec(o){if(!o||typeof o!=='object')return null;const t=str(o.titre,
     temps:(Array.isArray(o.temps)?o.temps:[]).map(x=>Array.isArray(x)?[str(x[0],30),str(x[1],30)]:null).filter(x=>x&&x[0]&&x[1]).slice(0,4),
     ingredients:ing,etapes:(Array.isArray(o.etapes)?o.etapes:[]).map(x=>str(x,1200)).filter(Boolean).slice(0,40),astuce:str(o.astuce,800)}}
 function cleanWeek(v){const W=cleanWeek0(v);
-  W.extra=(v&&Array.isArray(v.extra)?v.extra:[]).map(x=>x&&str(x.n,80)?{n:str(x.n,80),r:RAYONS.includes(x.r)?x.r:'Maison'}:null).filter(Boolean).slice(0,200);
+  const notes={},src=v&&v.notes&&typeof v.notes==='object'?v.notes:{};
+  for(const r of RAYONS)if(typeof src[r]==='string'&&src[r].trim())notes[r]=src[r].slice(0,2000);
+  for(const x of(v&&Array.isArray(v.extra)?v.extra:[])){if(!x||!str(x.n,80))continue;const r=RAYONS.includes(x.r)?x.r:'Maison',n=str(x.n,80);
+    if(!parseList(notes[r]).some(y=>y.toLowerCase()===n.toLowerCase()))notes[r]=notes[r]?notes[r].replace(/\s+$/,'')+' - '+n:n}
+  W.notes=notes;W.extra=[];
   W.done=(v&&Array.isArray(v.done)?v.done:[]).map(x=>str(x,90)).filter(Boolean).slice(0,400);return W}
 function cleanWeek0(v){const okSlot=o=>o&&Number.isInteger(o.d)&&o.d>=0&&o.d<7&&Number.isInteger(o.m)&&o.m>=0&&o.m<4?{d:o.d,m:o.m}:null;
   return{v:1,recs:(v&&Array.isArray(v.recs)?v.recs:[]).map((x,i)=>x&&str(x.id,80)?{k:str(x.k,40)||str(x.id,80)+'-'+i,id:str(x.id,80),pers:Math.min(40,Math.max(1,Math.round(num(x.pers)||4))),skip:(Array.isArray(x.skip)?x.skip:[]).filter(n=>Number.isInteger(n)&&n>=0&&n<60),slot:okSlot(x.slot)}:null).filter(Boolean)}}
@@ -715,12 +741,13 @@ function computeArts(){const m=new Map();
   for(const w of weekRecs.recs){const r=recById(w.id);if(!r)continue;const k=w.pers/r.pers;
     r.ingredients.forEach((i,ix)=>{if(w.skip.includes(ix))return;const s=scaled(i,k),key=i.n.toLowerCase()+'|'+(i.nq?'':s.u);
       const a=m.get(key);if(a){if(!a.nq&&s.q!=null)a.q=(a.q||0)+s.q}else m.set(key,{n:i.n,n1:i.n1,r:i.r,u:s.u,q:i.nq?null:s.q,nq:i.nq,s:i.s})})}
-  for(const x of weekRecs.extra){const key=x.n.toLowerCase()+'|man';if(!m.has(key))m.set(key,{n:x.n,r:x.r,q:null,nq:true,man:true})}
+  for(const r of RAYONS)for(const n of parseList(weekRecs.notes[r])){const key=n.toLowerCase()+'|man';if(!m.has(key))m.set(key,{n,r,q:null,nq:true,man:true})}
   arts=[...m.values()];for(const a of arts)a.done=weekRecs.done.includes(artKey(a));}
 const artKey=a=>a.n.toLowerCase()+(a.man?'|man':'');
-function setWeekRecs(v){weekRecs=cleanWeek(v);computeArts()}
+function setWeekRecs(v){weekRecs=cleanWeek(v);computeArts();renderNotes()}
 async function saveWeek(){const k=cur.week+'_articles';computeArts();
-  try{if(weekRecs.recs.length||weekRecs.extra.length){await DB.put(k,weekRecs);keys.add(k)}else{await DB.del(k);keys.delete(k)}}catch(e){toast('Enregistrement impossible')}
+  renderNotes();
+  try{if(weekRecs.recs.length||Object.keys(weekRecs.notes).length||weekRecs.done.length){await DB.put(k,weekRecs);keys.add(k)}else{await DB.del(k);keys.delete(k)}}catch(e){toast('Enregistrement impossible')}
   renderWeeks()}
 function showRec(id,slot){view='rec';document.body.classList.add('rv');recSel=id||null;renderDetail.d=null;editK=null;recSlot=slot||null;recFromMenu=!!slot;flush();setSel(null);closeMenus();renderChrome();renderRec();$('#rec').scrollTop=0}
 const timeTxt=r=>[`${r.pers} pers.`].concat(r.temps.map(t=>`${t[0]} ${t[1]}`)).join(' · ');
@@ -816,62 +843,45 @@ function guessRayon(n){const t=n.toLowerCase().normalize('NFD').replace(/[̀-ͯ]
     ['Biscuits / chocolat / confiserie',/biscuit|gateau|chocolat|bonbon|madeleine/],['Pâtisserie',/farine|sucre|levure|vanille|maizena/],
     ['Condiments',/sel|poivre|moutarde|huile|vinaigre|ketchup|mayonnaise|epice|bouillon/],['Conserverie',/conserve|thon|mais|petits pois|sauce tomate|pates|riz|semoule|lentille/]];
   for(const[r,rx]of R)if(rx.test(t))return r;return'Maison'}
-function renderDrive(){const keep=$('#dBulk')?$('#dBulk').value:'';const el=$('#recIn'),s=parse(cur.week),wk=`${fmt(s)} au ${fmt(addD(s,6))}`;
+function renderDrive(){const el=$('#recIn'),s=parse(cur.week),wk=`${fmt(s)} au ${fmt(addD(s,6))}`;
   const by={};for(const a of arts)(by[a.r]=by[a.r]||[]).push(a);
   const todo=arts.filter(a=>!a.done).length;
   el.innerHTML=`<div class="wkbox glass"><h3>Leclerc Drive · ${esc(storeName())}</h3>
     <p class="empty" style="margin-bottom:12px">Touche « Chercher » : le Drive s’ouvre sur ce produit, ajoute-le au panier puis reviens ici. L’article est coché et barré sur la liste.</p>
-    <h3 style="margin-top:4px">Écrire ma liste</h3>
-    <textarea id="dBulk" placeholder="Écris ta liste au Pencil ici, par exemple : steak haché - knacki - chipo x6 - gnocchi - carottes - lait&#10;(ou colle un texte copié)" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
-    <div class="acts" style="margin-top:10px;margin-bottom:18px"><button class="rbtn pri" id="dBulkAdd">Ajouter ces articles</button><button class="rbtn" id="dBulkClr">Vider</button></div>
-    <h3>Ou un seul article</h3>
-    <div class="addrow"><input id="dIn" placeholder="Ajouter un article (écris au Pencil)" enterkeyhint="done" autocomplete="off"><select id="dRay">${RAYONS.map(r=>`<option>${esc(r)}</option>`).join('')}</select><button class="rbtn pri" id="dAdd">Ajouter</button></div>
-    ${habituels.length?`<h3 style="margin-top:16px;display:flex;align-items:center;justify-content:space-between">Mes produits habituels <button class="rbtn" id="dHabE" style="min-height:34px;font-size:14px">${habEdit?'Terminé':'Modifier'}</button></h3><div class="chips">${habituels.map((h,i)=>{const on=weekRecs.extra.some(x=>x.n.toLowerCase()===h.n.toLowerCase());return habEdit?`<span class="chip">${esc(h.n)}<button class="x" data-hdel="${i}" aria-label="Oublier ${esc(h.n)}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span>`:`<button class="chip" data-hab="${i}" style="padding:0 14px;${on?'opacity:.45':''}" ${on?'disabled':''}>+ ${esc(h.n)}</button>`}).join('')}</div>`:''}
+    ${habituels.length?`<h3 style="margin-top:16px;display:flex;align-items:center;justify-content:space-between">Mes produits habituels <button class="rbtn" id="dHabE" style="min-height:34px;font-size:14px">${habEdit?'Terminé':'Modifier'}</button></h3><div class="chips">${habituels.map((h,i)=>{const on=arts.some(x=>x.man&&x.n.toLowerCase()===h.n.toLowerCase());return habEdit?`<span class="chip">${esc(h.n)}<button class="x" data-hdel="${i}" aria-label="Oublier ${esc(h.n)}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span>`:`<button class="chip" data-hab="${i}" style="padding:0 14px;${on?'opacity:.45':''}" ${on?'disabled':''}>+ ${esc(h.n)}</button>`}).join('')}</div>`:''}
   </div>
   <div class="wkbox glass"><h3>Liste de la semaine du ${wk} · ${arts.length?`${todo} à mettre au panier sur ${arts.length}`:'vide'}</h3>
   ${arts.length?RAYONS.filter(r=>by[r]).map(r=>`<div class="rayon">${esc(r)}</div>${by[r].map(a=>`<div class="drow${a.done?' done':''}"><input type="checkbox" data-done="${esc(artKey(a))}" ${a.done?'checked':''} aria-label="Déjà dans le panier"><span>${esc(artLabel(a))}</span>${a.man?`<select data-ray="${esc(a.n)}" aria-label="Rayon de ${esc(a.n)}">${RAYONS.map(r=>`<option${r===a.r?' selected':''}>${esc(r)}</option>`).join('')}</select>`:''}${a.man?`<button class="x" data-xdel="${esc(a.n)}" aria-label="Retirer ${esc(a.n)}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`:''}<button class="go" data-go="${esc(artKey(a))}">Chercher ›</button></div>`).join('')}`).join('')
-    :'<p class="empty">Ajoute des recettes depuis l’onglet Recettes, ou des articles ci-dessus.</p>'}
+    :'<p class="empty">Écris tes articles au Pencil dans les rayons de la liste, ou ajoute des recettes au menu.</p>'}
   ${arts.length&&weekRecs.done.length?`<div class="acts"><button class="rbtn" id="dReset">Tout décocher</button></div>`:''}
-  <p class="empty" style="font-size:14px;margin-top:14px">Ce qui est écrit à la main sur la page n’est pas repris ici.</p></div>
+</div>
   <div class="acts" style="justify-content:center"><button class="rbtn" id="dStore" style="border:0;background:none;color:var(--sub);font-weight:500">Changer de magasin…</button></div>`;
-  const inp=$('#dIn'),sel=$('#dRay');sel.value='Maison';if(keep&&!renderDrive.clear)$('#dBulk').value=keep;renderDrive.clear=false;
-  inp.oninput=()=>{if(!sel.dataset.touched)sel.value=guessRayon(inp.value)};sel.onchange=()=>sel.dataset.touched=1;
-  inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addExtra()}};
 }
 const ABBR=[[/^chipos?\b/i,'chipolatas'],[/^champis?\b/i,'champignons'],[/^pdt\b/i,'pommes de terre'],[/^pq\b/i,'papier toilette'],[/^pq$/i,'papier toilette'],[/^yaourts?\b/i,'yaourts'],[/^knackis?\b/i,'knacki']];
 function parseList(t){
   return String(t||'').split(/\n|,|;|•|·|\s[-–—]\s|\s[-–—](?=\S)|(?<=\S)[-–—]\s|\s[-–—]$|^[-–—]\s/).map(x=>x.replace(/^[\s\-–—•·*.]+|[\s\-–—•·*.]+$/g,'').replace(/\s+/g,' ').trim())
     .filter(x=>x.length>=2&&/[a-zàâçéèêëîïôûùüÿœ]/i.test(x))
     .map(x=>{for(const[rx,full]of ABBR)if(rx.test(x)){x=x.replace(rx,full);break}return x.charAt(0).toUpperCase()+x.slice(1)})}
-async function addMany(list){let n=0;
-  for(const x of list){const nm=str(x,80);if(!nm||weekRecs.extra.some(y=>y.n.toLowerCase()===nm.toLowerCase()))continue;
-    const h=habituels.find(y=>y.n.toLowerCase()===nm.toLowerCase()),r=h?h.r:guessRayon(nm);weekRecs.extra.push({n:nm,r});n++;
-    if(!h)habituels.push({n:nm,r})}
-  habituels.sort((a,b)=>a.n.localeCompare(b.n,'fr'));saveHab();await saveWeek();return n}
-async function addExtra(n,r){const inp=$('#dIn');n=str(n!=null?n:inp&&inp.value,80);if(!n)return;r=r||($('#dRay')&&$('#dRay').value)||guessRayon(n);
-  if(!weekRecs.extra.some(x=>x.n.toLowerCase()===n.toLowerCase()))weekRecs.extra.push({n,r});
-  if(!habituels.some(h=>h.n.toLowerCase()===n.toLowerCase())){habituels.push({n,r});habituels.sort((a,b)=>a.n.localeCompare(b.n,'fr'));saveHab()}
-  await saveWeek();renderDrive();const i=$('#dIn');if(i&&!arguments.length)i.focus()}
+function addToNotes(n,r){const t=weekRecs.notes[r];if(parseList(t).some(y=>y.toLowerCase()===n.toLowerCase()))return false;
+  weekRecs.notes[r]=t&&t.trim()?t.replace(/[\s\-–—]+$/,'')+' - '+n:n;return true}
+function removeFromNotes(n){n=n.toLowerCase();for(const r of Object.keys(weekRecs.notes)){const items=parseList(weekRecs.notes[r]);
+  if(items.some(y=>y.toLowerCase()===n)){const rest=items.filter(y=>y.toLowerCase()!==n);if(rest.length)weekRecs.notes[r]=rest.join(' - ');else delete weekRecs.notes[r];return r}}return null}
 async function driveClick(e){const b=e.target.closest('button'),cb=e.target.closest('input[type=checkbox]');
   const setDone=async(k,on)=>{weekRecs.done=weekRecs.done.filter(x=>x!==k);if(on)weekRecs.done.push(k);await saveWeek()};
   if(cb&&cb.dataset.done!=null){await setDone(cb.dataset.done,cb.checked);renderDrive();return}
   if(!b)return;
   if(b.dataset.go){const a=arts.find(x=>artKey(x)===b.dataset.go);if(!a)return;window.open(driveURL(a),'_blank','noopener');await setDone(artKey(a),true);renderDrive();return}
-  if(b.id==='dAdd')return addExtra();
-  if(b.id==='dBulkClr'){const t=$('#dBulk');t.value='';t.focus();return}
-  if(b.id==='dBulkAdd'){const t=$('#dBulk'),list=parseList(t.value);if(!list.length)return toast('Écris d\u2019abord ta liste dans la zone');
-    const n=await addMany(list);renderDrive.clear=true;renderDrive();toast(n?`${n} article${n>1?'s':''} ajouté${n>1?'s':''} à la liste`:'Ces articles sont déjà dans la liste');return}
-  if(b.dataset.hab!=null){const h=habituels[+b.dataset.hab];if(h)addExtra(h.n,h.r);return}
+  if(b.dataset.hab!=null){const h=habituels[+b.dataset.hab];if(h&&addToNotes(h.n,h.r)){await saveWeek();renderDrive();toast(h.n+' ajouté au rayon '+h.r)}return}
   if(b.dataset.hdel!=null){habituels.splice(+b.dataset.hdel,1);saveHab();renderDrive();return}
   if(b.id==='dHabE'){habEdit=!habEdit;renderDrive();return}
-  if(b.dataset.xdel){const n=b.dataset.xdel.toLowerCase();weekRecs.extra=weekRecs.extra.filter(x=>x.n.toLowerCase()!==n);weekRecs.done=weekRecs.done.filter(x=>x!==n+'|man');await saveWeek();renderDrive();return}
+  if(b.dataset.xdel){const n=b.dataset.xdel.toLowerCase();removeFromNotes(n);weekRecs.done=weekRecs.done.filter(x=>x!==n+'|man');await saveWeek();renderDrive();return}
   if(b.id==='dReset'){weekRecs.done=[];await saveWeek();renderDrive();return}
   if(b.id==='dStore'){const v=prompt('Colle l’adresse d’une page de ton Leclerc Drive (n’importe quel produit de ton magasin) :',driveBase());if(v==null)return;
     if(!DRX.test(v.trim()))return toast('Adresse non reconnue : elle doit venir de leclercdrive.fr');st.drive=v.trim().match(DRX)[1];savePrefs();renderDrive();toast('Magasin enregistré : '+storeName())}
 }
 $('#driveBtn').onclick=()=>showDrive();
 $('#rec').addEventListener('change',async e=>{const sl=e.target.closest('select[data-ray]');if(!sl||view!=='drive')return;const n=sl.dataset.ray.toLowerCase();
-  const x=weekRecs.extra.find(y=>y.n.toLowerCase()===n);if(!x)return;x.r=sl.value;const h=habituels.find(y=>y.n.toLowerCase()===n);if(h){h.r=sl.value;saveHab()}await saveWeek();renderDrive()});
+  const nm=sl.dataset.ray;if(!removeFromNotes(nm))return;addToNotes(nm,sl.value);const h=habituels.find(y=>y.n.toLowerCase()===n);if(h){h.r=sl.value;saveHab()}await saveWeek();renderDrive()});
 
 /* ---------- dialogues et messages ---------- */
 function ask(title,text,yes,danger){return new Promise(res=>{const d=$('#dlg');$('#dlgT').textContent=title;$('#dlgP').textContent=text;
@@ -910,7 +920,7 @@ const standalone=navigator.standalone||matchMedia('(display-mode: standalone)').
 if(!standalone)$('#install').classList.remove('hide');
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{});
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
-renderPal();renderChrome();syncUndo();layout();
+buildNotes();renderPal();renderChrome();syncUndo();layout();
 document.fonts.ready.then(()=>commit());
 DB.open().then(()=>Promise.all([refreshKeys(),loadRecs(),loadHab()])).catch(()=>toast('Stockage indisponible : les pages ne seront pas enregistrées')).then(()=>openPage(cur.kind,cur.week));
 }
